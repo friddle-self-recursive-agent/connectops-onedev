@@ -1,0 +1,54 @@
+# WorkService onedev —— OneDev 六面体管理描述（定义与实现代码同仓：connectops-onedev，connector.md 规则 12）
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: onedev
+  scope: global
+  labels: {category: developer}
+spec:
+  connector:
+    types: [scm, issue, pull-request]
+    mode: http                      # OneDev 无通用 CLI——仅 http 通道（OneDev REST /~api + accessToken basic）
+    impl: {kind: source, ref: ref/connectops-onedev-repo}
+    download: "github://friddle-self-recursive-agent/connectops-onedev"
+    scheme: {ops: [issue-list, issue-get, issue-create, issue-comment, issue-comments, issue-close, issue-display, pr-get, pr-create, pr-comment, pr-comments, pr-approve, pr-merge, repo-list, repo-get, repo-create, repo-branches, repo-commits, repo-clone-url, repo-clone, repo-push], params: {project, projectId, issueId, number, state, title, body, sourceBranch, targetBranch, query, offset, count, revision, dir, branch, remote, only, message}}
+    usage: "内网 OneDev 通道（host 经 ConnectorOps spec.config.baseUrl/host 注入）：developer-system 修复循环的 issue/PR/git 执行半边；修复分支交叉汇总并入基线+push（repo-push）；本机检出（repo-clone）"
+    llmPrompt: "你可用 onedev 工具操作内网 Git 服务：整理 issue、创建/审并 pull request、读提交历史、clone 仓库、批量并入修复分支并 push。凭据引用式取值（secret developer/onedev-token），声明面零明文。"
+    nameResolution: "无前缀=缺省项目路径（ConnectorOps spec.config.project）| 带路径=OneDev 项目全路径（如 agent/core_system_workservice）"
+  observation:
+    metrics:
+      - {name: open_issues, query: "issue-list state:Open | count", thresholds: [{op: gt, limit: 50}]}
+    logs: {ref: ref/onedev-audit-log}
+  data:
+    entities:
+      - {name: issue, store: ref/onedev-repo, access: via-connector}
+      - {name: pull-request, store: ref/onedev-repo, access: via-connector}
+  flows:
+    - {name: issue-triage-flow, stages: [fetch, judge, fix, verify, merge, comment]}
+    - {name: release-flow, stages: [clone, build, verify, merge, push]}
+  runtime:
+    probes: [{httpGet: "${ONEDEV_BASEURL}/projects?offset=0&count=1", period: 5m}]
+  tools:
+    - {op: issue-list, params: {project, query, state, offset, count}, idempotent: true, rollback: {policy: never, type: code, description: "只读列出 issue，无需回滚"}}
+    - {op: issue-get, params: {issueId}, idempotent: true, rollback: {policy: never, type: code, description: "只读读取 issue，无需回滚"}}
+    - {op: issue-create, params: {project, title, body}, idempotent: false, rollback: {policy: ask, type: agent, description: "误开 issue 由 Agent 判断后 issue-close 关闭并说明"}}
+    - {op: issue-comment, params: {project, number, body}, idempotent: false, rollback: {policy: never, type: irreversible, description: "评论外发不可撤回（undo:none）——调用前受 trustGate/审批闸门约束"}}
+    - {op: issue-comments, params: {issueId}, idempotent: true, rollback: {policy: never, type: code, description: "只读列出评论，无需回滚"}}
+    - {op: issue-close, params: {project, number, state}, idempotent: true, rollback: {policy: ask, type: agent, description: "误关可重开；Agent 按现场判断是否需要重开并说明"}}
+    - {op: issue-display, params: {issueId, query, limit}, idempotent: true, rollback: {policy: never, type: code, description: "只读展示投影（gh-issue 接口规范化词形，console 消费），无需回滚"}}
+    - {op: pr-get, params: {project, number}, idempotent: true, rollback: {policy: never, type: code, description: "只读读取 pull request，无需回滚"}}
+    - {op: pr-create, params: {project, title, body, sourceBranch, targetBranch}, idempotent: false, rollback: {policy: ask, type: agent, description: "误开 PR 可 discard；Agent 按现场判断"}}
+    - {op: pr-comment, params: {project, number, body}, idempotent: false, rollback: {policy: never, type: irreversible, description: "评论外发不可撤回"}}
+    - {op: pr-comments, params: {project, number}, idempotent: true, rollback: {policy: never, type: code, description: "只读列出 PR 评论，无需回滚"}}
+    - {op: pr-approve, params: {project, number}, idempotent: false, rollback: {policy: ask, type: agent, description: "审批可撤回；Agent 按现场判断"}}
+    - {op: pr-merge, params: {project, number, message}, idempotent: false, rollback: {policy: ask, type: agent, description: "merge 后可 revert；不自动回滚，Agent 评估后出修正提交"}}
+    - {op: repo-list, params: {query, offset, count}, idempotent: true, rollback: {policy: never, type: code, description: "只读列出项目，无需回滚"}}
+    - {op: repo-get, params: {projectId}, idempotent: true, rollback: {policy: never, type: code, description: "只读读取项目，无需回滚"}}
+    - {op: repo-create, params: {project, body}, idempotent: false, rollback: {policy: ask, type: agent, description: "误建仓可下线；Agent 按现场判断并说明"}}
+    - {op: repo-branches, params: {projectId}, idempotent: true, rollback: {policy: never, type: code, description: "只读列出分支，无需回滚"}}
+    - {op: repo-commits, params: {projectId, revision, offset, count}, idempotent: true, rollback: {policy: never, type: code, description: "只读提交历史，无需回滚"}}
+    - {op: repo-clone-url, params: {projectId}, idempotent: true, rollback: {policy: never, type: code, description: "只读 clone 地址，无需回滚"}}
+    - {op: repo-clone, params: {project, dir, branch}, idempotent: false, rollback: {policy: never, type: code, description: "本机检出；已存在目录不覆盖（显式失败）"}}
+    - {op: repo-push, params: {dir, branchPrefix, branch, remote, only}, idempotent: false, rollback: {policy: ask, type: agent, description: "push 后 revert 由 Agent 评估；冲突=整批中止不半推"}}
+status:
+  conditions: [Reachable]

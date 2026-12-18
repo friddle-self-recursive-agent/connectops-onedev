@@ -1,0 +1,21 @@
+# ConnectorOps connectops-onedev —— OneDev 工具挂载（实例默认 http 通道）
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-onedev
+  scope: global
+spec:
+  workservice: onedev
+  workflow: core-system-developer-loop
+  mode: cli                         # 2026-12-19 用户令改造 CLI 入口（独立二进制，主仓零 Go 依赖）
+  trustLevel: trusted              # 内网 OneDev（git.service.code27.cn）——内部系统
+  provider: onedev                  # 账号走 Provider（token 引用式取值 env:ONEDEV_TOKEN，零明文）
+  ops: [issue-list, issue-get, issue-create, issue-comment, issue-comments, issue-close, issue-display, pr-get, pr-create, pr-comment, pr-comments, pr-approve, pr-merge, repo-list, repo-get, repo-create, repo-branches, repo-commits, repo-clone-url, repo-clone, repo-push]
+  config:
+    binary: connectops-onedev        # CLI 入口（PATH 或绝对路径；op --payload-file - 协议）
+    project: agent/core_system_workservice   # 缺省项目路径（params.project 逐调用覆盖）
+    mode: http
+    tokenEnv: ONEDEV_TOKEN                   # 实例面=secret developer/onedev-token 注入
+    baseUrl: https://git.service.code27.cn/~api
+    host: https://git.service.code27.cn      # git 域 clone/push 主机根
+    gitUser: friddle                         # OneDev accessToken 模式 basic 用户名（占位）
