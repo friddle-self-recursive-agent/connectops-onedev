@@ -1,0 +1,11 @@
+# Wire keys used by connectops-onedev. Keep runtime values and credentials out of this file.
+package: schemelib
+types:
+  ConnectorConfig:
+    - {name: Mode, key: mode, type: "string"}  # 仅 http（缺省 http）；cli=显式装配错误
+    - {name: Project, key: project, type: "string"}  # 缺省项目路径（params.project 可逐调用覆盖）
+    - {name: TokenEnv, key: tokenEnv, type: "string"}  # token 环境变量名（缺省 ONEDEV_TOKEN）
+    - {name: BaseURL, key: baseUrl, type: "string"}  # REST 入口（缺省 https://git.service.code27.cn/~api）
+    - {name: Host, key: host, type: "string"}  # git 域 clone/push 的主机根（缺省 https://git.service.code27.cn）
+    - {name: GitUser, key: gitUser, type: "string"}  # git basic 认证用户名（缺省 friddle——OneDev token 模式用户名仅占位）
+    - {name: Timeout, key: timeout, type: "int"}  # 秒（缺省 30）
