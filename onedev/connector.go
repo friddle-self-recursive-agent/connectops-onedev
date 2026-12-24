@@ -52,6 +52,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/connectops-onedev/schemelib"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 )
 
@@ -74,15 +75,7 @@ const defaultBaseURL = "https://git.service.code27.cn/~api"
 const defaultTokenEnv = "ONEDEV_TOKEN"
 
 // Config 连接配置（ConnectorOps spec.config / Provider config；全部声明值，零明文）。
-type Config struct {
-	Mode     string `json:"mode"`     // 仅 http（缺省 http）；cli=显式装配错误
-	Project  string `json:"project"`  // 缺省项目路径（params.project 可逐调用覆盖）
-	TokenEnv string `json:"tokenEnv"` // token 环境变量名（缺省 ONEDEV_TOKEN）
-	BaseURL  string `json:"baseUrl"`  // REST 入口（缺省 https://git.service.code27.cn/~api）
-	Host     string `json:"host"`     // git 域 clone/push 的主机根（缺省 https://git.service.code27.cn）
-	GitUser  string `json:"gitUser"`  // git basic 认证用户名（缺省 friddle——OneDev token 模式用户名仅占位）
-	Timeout  int    `json:"timeout"`  // 秒（缺省 30）
-}
+type Config = schemelib.ConnectorConfig
 
 // Connector OpsConnector 实现（一个实例=一份通道绑定）。mu 护 cfg/hc。
 type Connector struct {
@@ -121,11 +114,11 @@ func (c *Connector) ConfigSnapshot() map[string]any {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return map[string]any{
-		"mode":    c.cfg.Mode,
-		"timeout": c.cfg.Timeout,
-		"project": c.cfg.Project,
-		"baseUrl": c.cfg.BaseURL,
-		"host":    c.cfg.Host,
+		schemelib.ConnectorConfigFieldMode:    c.cfg.Mode,
+		schemelib.ConnectorConfigFieldTimeout: c.cfg.Timeout,
+		schemelib.ConnectorConfigFieldProject: c.cfg.Project,
+		schemelib.ConnectorConfigFieldBaseURL: c.cfg.BaseURL,
+		schemelib.ConnectorConfigFieldHost:    c.cfg.Host,
 	}
 }
 
